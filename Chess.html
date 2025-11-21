@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>R&T Tournament Dashboard</title>
+    <link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@500;700&display=swap" rel="stylesheet">
+    <script src="https://html2canvas.hertzen.com/dist/html2canvas.min.js"></script>
+    
+    <style>
+        :root {
+            --bg-dark: #050b14;
+            --bg-gradient: radial-gradient(circle at center, #101b35 0%, #02050a 100%);
+            --card-glass: rgba(30, 41, 59, 0.7);
+            --card-border: rgba(255, 255, 255, 0.1);
+            --neon-cyan: #00f3ff;
+            --neon-glow: 0 0 10px rgba(0, 243, 255, 0.5);
+            --text-main: #e2e8f0;
+        }
+
+        body {
+            font-family: 'Rajdhani', sans-serif;
+            background: var(--bg-gradient);
+            color: var(--text-main);
+            margin: 0;
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+
+        header {
+            text-align: center;
+            padding: 15px;
+            text-transform: uppercase;
+            letter-spacing: 3px;
+            text-shadow: 0 0 15px rgba(0, 243, 255, 0.4);
+            border-bottom: 1px solid #1e293b;
+            z-index: 10;
+        }
+
+        /* SETUP OVERLAY */
+        #setup-overlay {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.9);
+            display: flex; justify-content: center; align-items: center;
+            z-index: 999;
+            backdrop-filter: blur(10px);
+        }
+        .setup-box {
+            background: #0f172a; padding: 30px; border-radius: 10px;
+            border: 1px solid var(--neon-cyan); text-align: center; width: 400px;
+        }
+        textarea {
+            width: 100%; height: 150px; background: #1e293b; color: white;
+            border: 1px solid #334155; padding: 10px; border-radius: 5px;
+        }
+        .btn-neon {
+            margin-top: 15px; background: transparent; border: 1px solid var(--neon-cyan);
+            color: var(--neon-cyan); padding: 10px 20px; cursor: pointer;
+            font-family: 'Rajdhani'; font-weight: bold; text-transform: uppercase;
+            transition: 0.3s;
+        }
+        .btn-neon:hover { background: var(--neon-cyan); color: black; box-shadow: var(--neon-glow); }
+
+        /* BRACKET AREA */
+        #bracket-scroll-area {
+            flex-grow: 1; overflow: auto; display: flex; align-items: center; padding: 40px;
+            background: var(--bg-gradient); /* Ensure background exists for screenshot */
+        }
+        #bracket-container { display: flex; gap: 100px; padding-left: 20px; }
+        .round-column { display: flex; flex-direction: column; justify-content: space-around; width: 240px; }
+
+        /* CARDS */
+        .match-card { position: relative; margin: 10px 0; display: flex; flex-direction: column; gap: 5px; }
+        
+        .player-slot {
+            background: var(--card-glass); border: 1px solid var(--card-border);
+            padding: 10px 15px; border-radius: 6px; cursor: pointer;
+            display: flex; justify-content: space-between; transition: 0.2s;
+        }
+        .player-slot:hover { border-color: var(--neon-cyan); }
+        .player-slot.winner { background: rgba(0, 243, 255, 0.15); border-left: 4px solid var(--neon-cyan); color: white; }
+        .player-slot.loser { opacity: 0.3; }
+        
+        /* CONNECTORS */
+        .round-column:not(:last-child) .match-card::after {
+            content: ''; position: absolute; right: -100px; top: 20px; bottom: 20px; width: 50px;
+            border-right: 2px solid var(--neon-cyan); border-top: 2px solid var(--neon-cyan);
+            border-bottom: 2px solid var(--neon-cyan); border-radius: 0 10px 10px 0; z-index: -1;
+            box-shadow: var(--neon-glow);
+        }
+        .round-column:not(:last-child) .match-card::before {
+            content: ''; position: absolute; right: -100px; top: 50%; width: 50px; height: 2px;
+            background: var(--neon-cyan); z-index: -1; box-shadow: var(--neon-glow);
+        }
+        .round-column:last-child .match-card::after, .round-column:last-child .match-card::before { display: none; }
+
+        /* FOOTER CONTROLS */
+        .control-bar {
+            position: fixed; bottom: 20px; right: 20px; display: flex; gap: 10px;
+            background: rgba(0,0,0,0.8); padding: 10px; border-radius: 8px;
+        }
+        .btn-action {
+            border: none; padding: 10px 20px; cursor: pointer; font-weight: bold;
+            text-transform: uppercase; border-radius: 4px;
+        }
+        .btn-reset { background: #334155; color: white; }
+        .btn-img { background: var(--neon-cyan); color: black; box-shadow: 0 0 10px var(--neon-cyan); }
+
+        .hidden { display: none !important; }
+    </style>
+</head>
+<body>
+
+    <header>
+        <h1>R&T Chess Tournament</h1>
+    </header>
+
+    <div id="setup-overlay">
+        <div class="setup-box">
+            <h2 style="color:var(--neon-cyan)">NEW TOURNAMENT</h2>
+            <textarea id="playerInput" placeholder="Enter names (one per line)..."></textarea>
+            <br>
+            <button class="btn-neon" onclick="startTournament()">START</button>
+            <p id="resume-msg" class="hidden" onclick="loadData()" style="margin-top:10px; cursor:pointer; text-decoration:underline;">Resume Previous?</p>
+        </div>
+    </div>
+
+    <div id="bracket-scroll-area">
+        <div id="bracket-container"></div>
+    </div>
+
+    <div class="control-bar hidden" id="controls">
+        <button class="btn-action btn-reset" onclick="resetTournament()">Reset</button>
+        <button class="btn-action btn-img" onclick="downloadImage()">📸 Save Image</button>
+    </div>
+
+    <script>
+        let rounds = [];
+
+        window.onload = () => { if(localStorage.getItem('rtData')) document.getElementById('resume-msg').classList.remove('hidden'); }
+
+        function startTournament() {
+            let p = document.getElementById('playerInput').value.split('\n').map(n=>n.trim()).filter(n=>n);
+            if(p.length < 2) return alert("Need 2+ players");
+            rounds = [];
+            createRound(p.sort(()=>Math.random()-0.5), 0);
+            save();
+            uiStart();
+        }
+
+        function loadData() {
+            rounds = JSON.parse(localStorage.getItem('rtData'));
+            render();
+            uiStart();
+        }
+
+        function uiStart() {
+            document.getElementById('setup-overlay').classList.add('hidden');
+            document.getElementById('controls').classList.remove('hidden');
+        }
+
+        function createRound(players, idx) {
+            let matches = [];
+            for(let i=0; i<players.length; i+=2) {
+                let p2 = players[i+1] || "BYE";
+                matches.push({ p1: players[i], p2: p2, winner: p2==="BYE"?players[i]:null });
+            }
+            rounds[idx] = matches;
+            render();
+        }
+
+        function selectWinner(rIdx, mIdx, name) {
+            if(rounds[rIdx+1] && !confirm("Reset next rounds?")) return;
+            if(name === "BYE") return;
+            
+            rounds = rounds.slice(0, rIdx+1); // Clear future
+            rounds[rIdx][mIdx].winner = name;
+            
+            // Check if round complete
+            if(rounds[rIdx].every(m => m.winner)) {
+                if(rounds[rIdx].length > 1) {
+                    createRound(rounds[rIdx].map(m=>m.winner), rIdx+1);
+                } else {
+                    setTimeout(()=>alert(`🏆 WINNER: ${name}`), 100);
+                }
+            }
+            save();
+            render();
+        }
+
+        function render() {
+            const con = document.getElementById('bracket-container');
+            con.innerHTML = '';
+            rounds.forEach((round, rIdx) => {
+                let col = document.createElement('div');
+                col.className = 'round-column';
+                round.forEach((m, mIdx) => {
+                    let card = document.createElement('div');
+                    card.className = 'match-card';
+                    
+                    const p1Class = m.winner === m.p1 ? 'winner' : (m.winner ? 'loser' : '');
+                    const p2Class = m.winner === m.p2 ? 'winner' : (m.winner ? 'loser' : '');
+                    
+                    card.innerHTML = `
+                        <div class="player-slot ${p1Class}" onclick="selectWinner(${rIdx},${mIdx},'${m.p1}')"><span>${m.p1}</span></div>
+                        <div class="player-slot ${p2Class}" onclick="selectWinner(${rIdx},${mIdx},'${m.p2}')"><span>${m.p2}</span></div>
+                    `;
+                    col.appendChild(card);
+                });
+                con.appendChild(col);
+            });
+        }
+
+        function save() { localStorage.setItem('rtData', JSON.stringify(rounds)); }
+        function resetTournament() { if(confirm("Reset?")) { localStorage.removeItem('rtData'); location.reload(); } }
+
+        // SCREENSHOT FUNCTION
+        function downloadImage() {
+            const element = document.getElementById("bracket-scroll-area");
+            html2canvas(element, { backgroundColor: "#050b14" }).then(canvas => {
+                const link = document.createElement('a');
+                link.download = 'tournament-bracket.jpg';
+                link.href = canvas.toDataURL("image/jpeg");
+                link.click();
+            });
+        }
+    </script>
+</body>
+</html>
